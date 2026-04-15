@@ -1,0 +1,397 @@
+---
+title: "Psychometric Analysis: Emotional Dysregulation, Psychological Inflexibility, and Mindfulness"
+author: "Luiggi Raggio | Psychologist and Behavioral Data Analyst"
+date: "`r Sys.Date()`"
+format: 
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-tools: true
+    embed-resources: true
+    df-print: paged
+execute:
+  warning: false
+  message: false
+  echo: true
+---
+
+## Executive Summary
+
+This psychometric analysis evaluated the relationships between Emotional Dysregulation (DERS), Psychological Inflexibility (AAQ-II), and Mindfulness (MAAS) in a sample of 61 participants with a mean age of 31.25 years. The primary objective was to determine how psychological inflexibility and mindfulness predict difficulties in emotional management. Bivariate results revealed a strong positive correlation between psychological inflexibility and emotional dysregulation (r=.806,p\<.001), while mindfulness demonstrated significant negative associations with both constructs.
+
+Significant gender disparities were identified: female participants reported significantly higher levels of emotional dysregulation (M=56.47) and psychological inflexibility (M=21.11) than their male counterparts (M=46.69 and M=14.64, respectively). However, no significant differences were found regarding mindfulness levels between genders.
+
+The multiple linear regression model explained 65.5% of the total variance in emotional dysregulation. Within this model, psychological inflexibility emerged as the only significant independent predictor (β=0.78,p\<.001), suggesting that the impact of mindfulness on dysregulation may be largely accounted for by levels of inflexibility in this sample. These findings underscore the importance of addressing psychological flexibility in clinical interventions.
+
+## Introduction
+
+This report details the statistical analysis pipeline evaluating the relationships between Emotional Dysregulation (DERS), Psychological Inflexibility (AAQII), and Mindfulness (MAAS). The analysis includes demographic profiling, assumption testing, bivariate correlations, group difference evaluations, and multiple linear regression modeling. All tables and visualizations are formatted following APA 7th Edition standards.
+
+## Setup and Data Preparation
+
+```{r setup}
+# Load required libraries
+library(readxl)
+library(tidyverse)
+library(gt)
+library(moments)
+library(lmtest)
+library(car)
+library(broom)
+
+# Load the dataset
+df <- read_excel("data.xlsx")
+
+# Ensure clean data for continuous variables
+df_clean <- df %>% drop_na(DERS, AAQII, MAAS, Gender)
+
+# Global Helper Function for APA 7 Table Formatting
+apply_apa_theme <- function(gt_object) {
+  gt_object %>%
+    tab_options(
+      table.border.top.style = "none",
+      table.border.bottom.style = "none",
+      table_body.hlines.style = "none",
+      table_body.vlines.style = "none",
+      column_labels.border.top.color = "black",
+      column_labels.border.top.width = px(2),
+      column_labels.border.top.style = "solid",
+      column_labels.border.bottom.color = "black",
+      column_labels.border.bottom.width = px(1),
+      column_labels.border.bottom.style = "solid",
+      table_body.border.bottom.color = "black",
+      table_body.border.bottom.width = px(2),
+      table_body.border.bottom.style = "solid",
+      heading.align = "left",
+      table.font.size = px(14),
+      data_row.padding = px(5)
+    )
+}
+```
+
+## Phase 1: Demographic Characteristics
+
+The study sample consists of 61 participants. The age distribution analysis shows a mean age of 31.25 years (SD=9.82), with participants ranging from 18 to 55 years. Regarding gender composition, the sample is predominantly male, representing 68.9% (n=42) of the total, while females account for 31.1% (n=19). These demographic distributions are further detailed in Figure 1 (Age Histogram) and Figure 2 (Gender Pie Chart).
+
+### Age Distribution
+
+```{r age-descriptives}
+# Age Statistics
+age_stats <- df %>%
+  summarise(
+    N = n(),
+    Mean = mean(Age, na.rm = TRUE),
+    SD = sd(Age, na.rm = TRUE),
+    Min = min(Age, na.rm = TRUE),
+    Max = max(Age, na.rm = TRUE)
+  ) %>%
+  pivot_longer(everything(), names_to = "Statistic", values_to = "Value")
+
+age_stats %>%
+  gt() %>%
+  tab_header(title = "Table 1. Descriptive Statistics for Sample Age") %>%
+  fmt_number(columns = Value, decimals = 2) %>%
+  apply_apa_theme()
+```
+
+```{r age-histogram}
+#| fig-width: 7
+#| fig-height: 5
+
+# Age Histogram
+ggplot(df, aes(x = Age)) +
+  geom_histogram(binwidth = 5, fill = "#808080", color = "black", alpha = 0.9) +
+  theme_classic() +
+  labs(
+    title = "Figure 1. Distribution of Participants' Age",
+    x = "Age (Years)",
+    y = "Frequency"
+  ) +
+  theme(plot.title = element_text(size = 12, face = "bold", hjust = 0))
+```
+
+### Gender Composition
+
+```{r gender-descriptives}
+# Gender Frequencies
+gender_data <- df %>%
+  filter(!is.na(Gender)) %>%
+  count(Gender) %>%
+  mutate(Percentage = (n / sum(n)) * 100)
+
+gender_data %>%
+  gt() %>%
+  tab_header(title = "Table 2. Frequency Distribution by Gender") %>%
+  cols_label(Gender = "Gender Category", n = "n", Percentage = "%") %>%
+  fmt_number(columns = Percentage, decimals = 1) %>%
+  apply_apa_theme()
+```
+
+```{r gender-pie}
+#| fig-width: 6
+#| fig-height: 6
+
+# Gender Pie Chart
+gender_data %>%
+  arrange(desc(Gender)) %>%
+  mutate(
+    prop = n / sum(n),
+    ypos = cumsum(prop) - 0.5 * prop
+  ) %>%
+  ggplot(aes(x = "", y = prop, fill = Gender)) +
+  geom_bar(stat = "identity", width = 1, color = "black") +
+  coord_polar("y", start = 0) +
+  scale_fill_manual(values = c("Female" = "#D3D3D3", "Male" = "#696969")) +
+  theme_void() +
+  labs(title = "Figure 2. Gender Composition of the Sample") +
+  geom_text(aes(y = ypos, label = paste0(round(Percentage, 1), "%")), 
+            color = "black", size = 4, fontface = "bold") +
+  theme(
+    plot.title = element_text(size = 12, face = "bold", hjust = 0.5),
+    legend.position = "bottom"
+  )
+```
+
+## Phase 3: Psychometric Descriptives and Regression Assumptions
+
+Descriptive statistics for the primary psychometric constructs reveal a mean score of 49.74 (SD=15.25) for Emotional Dysregulation (DERS) and 16.66 (SD=8.74) for Psychological Inflexibility (AAQII). Mindfulness (MAAS) scores averaged 65.48 (SD=14.99). Evaluation of distribution shapes indicates that DERS (0.58) and AAQII (1.02) exhibit positive skewness, whereas MAAS (-1.00) shows a negative skew, suggesting a higher frequency of participants with elevated mindfulness levels in this sample.
+
+```{r psych-descriptives}
+# Psychometric Summaries
+df_clean %>%
+  select(DERS, AAQII, MAAS) %>%
+  summarise(across(everything(), list(
+    Mean = mean, SD = sd, Min = min, Max = max, 
+    Skewness = skewness, Kurtosis = kurtosis
+  ))) %>%
+  pivot_longer(everything(), names_to = c("Variable", "Statistic"), names_sep = "_") %>%
+  pivot_wider(names_from = Statistic, values_from = value) %>%
+  gt() %>%
+  tab_header(title = "Table 3. Descriptive Statistics for DERS, AAQII, and MAAS") %>%
+  fmt_number(columns = c(Mean, SD, Skewness, Kurtosis), decimals = 2) %>%
+  cols_label(Variable = "Construct") %>%
+  apply_apa_theme()
+```
+
+### Assumption Testing
+
+Before conducting the inferential analysis, the regression model (DERS \~ AAQII + MAAS) was evaluated to ensure statistical validity. The results confirmed that normality (Shapiro-Wilk p\>.05) and homoscedasticity (Breusch-Pagan p\>.05) assumptions were met. Furthermore, the analysis revealed no multicollinearity issues, with the maximum Variance Inflation Factor (VIF) remaining well below the threshold of 5.
+
+```{r regression-assumptions}
+# Fit baseline model
+model <- lm(DERS ~ AAQII + MAAS, data = df_clean)
+
+# Quality Control Checks
+shapiro_test <- shapiro.test(resid(model))
+bp_test <- bptest(model)
+vif_values <- vif(model)
+
+cat("--- Regression Assumption Check Results ---\n")
+cat(sprintf("Normality (p > .05): %s (p = %.3f)\n", shapiro_test$p.value > 0.05, shapiro_test$p.value))
+cat(sprintf("Homoscedasticity (p > .05): %s (p = %.3f)\n", bp_test$p.value > 0.05, bp_test$p.value))
+cat(sprintf("Multicollinearity (VIF < 5): %s (Max VIF = %.2f)\n", all(vif_values < 5), max(vif_values)))
+```
+
+## Phase 4: Bivariate Correlations
+
+Pearson correlation matrix results demonstrate significant associations across all studied variables. A strong positive correlation was identified between AAQII and DERS (r=.806,p\<.001), indicating that higher levels of psychological inflexibility are robustly linked to greater emotional dysregulation. Conversely, Mindfulness (MAAS) shows significant negative correlations with both Emotional Dysregulation (r=−.371, p=.003) and Psychological Inflexibility (r=−.378,p=.003). These findings suggest that higher present-moment awareness is associated with reduced psychological distress and better emotional management in this sample.
+
+```{r correlations}
+# Calculate Pearson correlations
+cor_results <- tibble(
+  Pair = c("DERS & AAQII", "DERS & MAAS", "AAQII & MAAS"),
+  r = c(cor.test(df_clean$DERS, df_clean$AAQII)$estimate, 
+        cor.test(df_clean$DERS, df_clean$MAAS)$estimate, 
+        cor.test(df_clean$AAQII, df_clean$MAAS)$estimate),
+  df = c(cor.test(df_clean$DERS, df_clean$AAQII)$parameter, 
+         cor.test(df_clean$DERS, df_clean$MAAS)$parameter, 
+         cor.test(df_clean$AAQII, df_clean$MAAS)$parameter),
+  p_value = c(cor.test(df_clean$DERS, df_clean$AAQII)$p.value, 
+              cor.test(df_clean$DERS, df_clean$MAAS)$p.value, 
+              cor.test(df_clean$AAQII, df_clean$MAAS)$p.value)
+)
+
+cor_results %>%
+  gt() %>%
+  tab_header(title = "Table 4. Pearson Correlations Between Constructs") %>%
+  cols_label(Pair = "Variable Pair", r = "Pearson's r", p_value = "p") %>%
+  fmt_number(columns = c(r, p_value), decimals = 3) %>%
+  text_transform(
+    locations = cells_body(columns = p_value),
+    fn = function(x) ifelse(as.numeric(x) < 0.001, "< .001", x)
+  ) %>%
+  apply_apa_theme()
+```
+
+```{r scatter-plots}
+#| fig-width: 7
+#| fig-height: 5
+#| layout-nrow: 3
+
+# 1. DERS vs AAQII
+ggplot(df_clean, aes(x = AAQII, y = DERS)) +
+  geom_point(color = "#404040", alpha = 0.6, size = 2) +
+  geom_smooth(method = "lm", color = "black", se = TRUE, fill = "#D3D3D3") +
+  theme_classic() +
+  labs(
+    title = "Figure 5. Association Between AAQII and DERS",
+    x = "Psychological Inflexibility (AAQII)", 
+    y = "Emotional Dysregulation (DERS)"
+  ) +
+  theme(plot.title = element_text(size = 12, face = "bold"))
+
+# 2. DERS vs MAAS
+ggplot(df_clean, aes(x = MAAS, y = DERS)) +
+  geom_point(color = "#404040", alpha = 0.6, size = 2) +
+  geom_smooth(method = "lm", color = "black", se = TRUE, fill = "#D3D3D3") +
+  theme_classic() +
+  labs(
+    title = "Figure 6. Association Between MAAS and DERS",
+    x = "Mindfulness (MAAS)", 
+    y = "Emotional Dysregulation (DERS)"
+  ) +
+  theme(plot.title = element_text(size = 12, face = "bold"))
+
+# 3. AAQII vs MAAS
+ggplot(df_clean, aes(x = MAAS, y = AAQII)) +
+  geom_point(color = "#404040", alpha = 0.6, size = 2) +
+  geom_smooth(method = "lm", color = "black", se = TRUE, fill = "#D3D3D3") +
+  theme_classic() +
+  labs(
+    title = "Figure 7. Association Between MAAS and AAQII",
+    x = "Mindfulness (MAAS)", 
+    y = "Psychological Inflexibility (AAQII)"
+  ) +
+  theme(plot.title = element_text(size = 12, face = "bold"))
+```
+
+## Phase 5: Gender Differences
+
+Independent samples t-tests were conducted to evaluate differences in psychometric scores between male and female participants. Significant gender differences were identified for Emotional Dysregulation (DERS), where females (M=56.47) reported significantly higher levels than males (M=46.69), t(59)=2.41,p=.019. Similarly, Psychological Inflexibility (AAQII) scores were significantly higher in females (M=21.11) compared to males (M=14.64), t(25.91)=2.46,p=.021. In contrast, Mindfulness (MAAS) levels showed no statistically significant difference between genders (p=.186), indicating that present-moment awareness remained relatively consistent across the sample regardless of gender.
+
+```{r t-tests}
+variables <- c("DERS", "AAQII", "MAAS")
+
+# Adaptive t-test via Levene's evaluation
+ttest_results <- map_dfr(variables, function(var) {
+  formula_str <- paste(var, "~ Gender")
+  
+  levene_p <- leveneTest(as.formula(formula_str), data = df_clean, center = median)$`Pr(>F)`[1]
+  variances_are_equal <- levene_p > 0.05
+  
+  test <- t.test(as.formula(formula_str), data = df_clean, var.equal = variances_are_equal)
+  
+  tibble(
+    Variable = var,
+    Test_Type = ifelse(variances_are_equal, "Student", "Welch"),
+    Mean_Female = test$estimate[1],
+    Mean_Male = test$estimate[2],
+    t_statistic = test$statistic,
+    df = test$parameter,
+    p_value = test$p.value
+  )
+})
+
+ttest_results %>%
+  gt() %>%
+  tab_header(
+    title = "Table 5. Independent Samples t-test for Gender Differences",
+    subtitle = "Note: Test type determined dynamically via Levene's Test."
+  ) %>%
+  cols_label(
+    Variable = "Construct", Test_Type = "Test Used",
+    Mean_Female = "Mean (Female)", Mean_Male = "Mean (Male)",
+    t_statistic = "t", p_value = "p"
+  ) %>%
+  fmt_number(columns = c(Mean_Female, Mean_Male, t_statistic, df), decimals = 2) %>%
+  fmt_number(columns = p_value, decimals = 3) %>%
+  text_transform(
+    locations = cells_body(columns = p_value),
+    fn = function(x) ifelse(as.numeric(x) < 0.001, "< .001", x)
+  ) %>%
+  apply_apa_theme()
+```
+
+## Phase 6: Multiple Linear Regression
+
+A multiple linear regression analysis was performed to evaluate the predictive power of Psychological Inflexibility (AAQII) and Mindfulness (MAAS) on Emotional Dysregulation (DERS). The model explained 65.5% of the total variance (R2=.655,F(2,58)=55.13,p\<.001), indicating a robust fit. Psychological Inflexibility emerged as the only significant individual predictor (β=0.78,p\<.001), where higher levels of inflexibility strongly predicted increased emotional dysregulation. In contrast, Mindfulness did not reach statistical significance as an independent predictor within this specific multivariate model (p=.364), suggesting its influence on dysregulation may be shared with or accounted for by psychological inflexibility in this sample. These relationships are visually represented in Figure 8 (Regression Coefficients).
+
+### Model Results
+
+```{r regression-model}
+model_std <- lm(scale(DERS) ~ scale(AAQII) + scale(MAAS), data = df_clean)
+
+# Tidy extraction
+coef_data <- tidy(model, conf.int = TRUE) %>%
+  mutate(std_beta = c(NA, tidy(model_std)$estimate[-1])) %>%
+  mutate(term = ifelse(term == "(Intercept)", "Constant", term)) %>%
+  select(term, estimate, std.error, std_beta, statistic, p_value = p.value, conf.low, conf.high)
+
+# Extract Fit metrics
+fit <- glance(model)
+fit_note <- sprintf("Note. R² = %.3f, Adj R² = %.3f, F(%d, %d) = %.2f, p %s",
+  fit$r.squared, fit$adj.r.squared, fit$df, fit$df.residual, fit$statistic,
+  ifelse(fit$p.value < 0.001, "< .001", paste0("= ", round(fit$p.value, 3)))
+)
+
+coef_data %>%
+  gt() %>%
+  tab_header(title = "Table 6. Multiple Linear Regression Predicting DERS") %>%
+  cols_label(
+    term = "Predictor", estimate = "B", std.error = "SE",
+    std_beta = "β", statistic = "t", p_value = "p",
+    conf.low = "LL", conf.high = "UL"
+  ) %>%
+  tab_spanner(label = "95% CI for B", columns = c(conf.low, conf.high)) %>%
+  fmt_number(columns = c(estimate, std.error, std_beta, statistic, conf.low, conf.high), decimals = 2) %>%
+  fmt_number(columns = p_value, decimals = 3) %>%
+  text_transform(
+    locations = cells_body(columns = p_value),
+    fn = function(x) ifelse(as.numeric(x) < 0.001, "< .001", x)
+  ) %>%
+  sub_missing(columns = std_beta, missing_text = "-") %>%
+  tab_source_note(source_note = fit_note) %>%
+  apply_apa_theme()
+```
+
+### Coefficient Forest Plot
+
+```{r regression-plot}
+#| fig-width: 7
+#| fig-height: 4
+
+coef_data %>% 
+  filter(term != "Constant") %>%
+  ggplot(aes(x = estimate, y = reorder(term, estimate))) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "black", linewidth = 0.8) +
+  geom_errorbarh(aes(xmin = conf.low, xmax = conf.high), height = 0.2, color = "#404040", linewidth = 1) +
+  geom_point(size = 4, color = "black") +
+  theme_classic() +
+  labs(
+    title = "Figure 8. Regression Coefficients with 95% CIs",
+    subtitle = "Predicting Emotional Dysregulation (DERS)",
+    x = "Unstandardized Estimate (B)", y = NULL
+  ) +
+  theme(
+    plot.title = element_text(size = 12, face = "bold"),
+    axis.text.y = element_text(size = 11, face = "bold", color = "black")
+  )
+```
+
+### Conclusions
+
+The findings of this project demonstrate that psychological inflexibility (AAQII) is the most robust predictor of emotional dysregulation (DERS), accounting for a significant portion of the total variance in the regression model. Bivariate analysis confirmed a strong positive association between inflexibility and dysregulation, whereas mindfulness (MAAS) exhibited an inverse relationship with both constructs. Additionally, significant gender disparities were identified, with female participants reporting higher levels of emotional distress and psychological inflexibility compared to their male counterparts. These results align with established psychometric literature that identifies these constructs as critical indicators of psychological functioning. Finally, the instruments used in this analysis were scored and interpreted following the standardized regional criteria provided in the source material to ensure the reliability and diagnostic integrity of the results
+
+**Sources**
+
+The following sources were utilized to ensure the psychometric integrity of this analysis. All psychological tests were corrected and scored according to the specific steps, cut-off points, and validation criteria established in these works:
+
+-   Ruiz, F. J., Suárez-Falcón, J. C., & Riaño-Hernández, D. (2016). *Psychometric properties of the Mindful Attention Awareness Scale in Colombian undergraduates*. Suma Psicológica, 23(1), 18–24.
+
+-   Guzmán-González, M., Mendoza-Llanos, R., Garrido-Rojas, L., Barrientos, J., & Urzúa, A. (2020). *Propuesta de valores de referencia para la Escala de Dificultades de Regulación Emocional (DERS-E) en población adulta chilena*. Revista Médica de Chile, 148, 644-652.
+
+-   Briones Flores, J. R. (2024). *Validez por estructura interna y confiabilidad del cuestionario de aceptación y acción II (AAQ-II) en adultos solteros de Lima Sur*. \[Tesis de pregrado, Universidad Autónoma del Perú\].
+
+*Report aumatically generated with R and Quarto*
